@@ -20,11 +20,11 @@ export class PracticesService {
     const category = await this.db.category.findUnique({ where: { code } });
     if (!category) throw notFound();
     const { id: blueprintId } = await this.attempts.blueprint();
+    const questions = pickQuestions(await this.attempts.pool(userId, [code]), [code], QUESTIONS);
     return this.db.$transaction(async (tx) => {
       await this.attempts.lockUser(tx, userId);
       const active = await tx.attempt.findFirst({ where: { userId, categoryId: category.id, kind: 'PRACTICE', status: 'ACTIVE' }, select: { id: true } });
       if (active) return active;
-      const questions = pickQuestions(await this.attempts.pool(tx, userId, [code]), [code], QUESTIONS);
       const { id } = await tx.attempt.create({ data: { userId, kind: 'PRACTICE', categoryId: category.id, blueprintId, startedAt: new Date() }, select: { id: true } });
       await this.attempts.addQuestions(tx, userId, id, questions);
       return { id };

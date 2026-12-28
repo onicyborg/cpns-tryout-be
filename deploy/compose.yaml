@@ -1,0 +1,55 @@
+# Dijalankan dari folder ini. Pengaturan dibaca dari .env di sebelahnya.
+name: jitu
+services:
+  db:
+    image: docker.io/library/postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: jitu
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?isi DB_PASSWORD di .env}
+      POSTGRES_DB: jitu
+    volumes: [db:/var/lib/postgresql]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U jitu -d jitu]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  migrate:
+    image: jitu-migrate:${TAG:-latest}
+    build: { context: .., target: migrate }
+    profiles: [alat]
+    environment:
+      DATABASE_URL: postgresql://jitu:${DB_PASSWORD}@db:5432/jitu
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Tidak punya `ports`: hanya bisa dicapai oleh web, karena x-real-ip dipercaya begitu saja.
+  api:
+    image: jitu-api:${TAG:-latest}
+    build: { context: .., target: app }
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://jitu:${DB_PASSWORD}@db:5432/jitu
+      APP_ORIGIN: ${APP_ORIGIN:?isi APP_ORIGIN di .env}
+      JWT_SECRET: ${JWT_SECRET:?isi JWT_SECRET di .env}
+      RESEND_API_KEY: ${RESEND_API_KEY:?isi RESEND_API_KEY di .env}
+      EMAIL_FROM: ${EMAIL_FROM:?isi EMAIL_FROM di .env}
+    volumes:
+      - images:/data/images
+      - ${BANK_DIR:?isi BANK_DIR di .env}:/bank:ro
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    image: jitu-web:${TAG:-latest}
+    build: { context: ../../cpns-tryout-fe }
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:4000
+    ports: ["127.0.0.1:${WEB_PORT:-3100}:3000"]
+    depends_on: [api]
+
+volumes:
+  db:
+  images:

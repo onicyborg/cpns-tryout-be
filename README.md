@@ -17,9 +17,12 @@ API berjalan di http://localhost:4000/api/v1. Pemeriksaan kesehatan: `/health` d
 
 | Perintah | Fungsi |
 |---|---|
-| `pnpm content:import <folder cpns-bank>` | Impor soal. Aman diulang. Tambah `--check` untuk memeriksa saja. Tanpa folder, dipakai `BANK_DIR` |
+| `pnpm content:import <folder cpns-bank>` | Impor soal. Aman diulang. Tambah `--check` untuk memeriksa saja, atau `--release` untuk menolak isi yang belum lengkap. Tanpa folder, dipakai `BANK_DIR` |
 | `pnpm invite:set <kode> <batas>` | Mengaktifkan kode undangan. Kode lain dimatikan |
 | `pnpm admin:create <email>` | Membuat admin, atau menjadikan akun yang ada sebagai admin |
+| `pnpm user:delete <email>` | Menghapus akun beserta riwayatnya, atas permintaan pemiliknya |
+
+Pemasangan di VPS: [deploy/PANDUAN.md](deploy/PANDUAN.md).
 
 Tanpa `RESEND_API_KEY`, email ditulis ke `storage/mail` sebagai berkas HTML dan tidak dikirim. Buka berkas terbaru di browser, lalu klik tombolnya.
 
@@ -30,6 +33,7 @@ Butuh database `jitu_test`. Isinya dihapus setiap kali pengujian berjalan, dan p
 ```bash
 createdb -h localhost -U postgres jitu_test
 pnpm test
+pnpm test:load   # 100 orang bersamaan, target di SRS bagian 9
 ```
 
 ## Aturan database

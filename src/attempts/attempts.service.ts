@@ -27,9 +27,10 @@ export class AttemptsService {
     return tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
   }
 
-  async pool(tx: Prisma.TransactionClient, userId: string, categories: string[]): Promise<Candidate[]> {
+  /** Dipanggil sebelum transaksi: membutuhkan sambungan kedua di dalam transaksi bisa membuat semua orang saling menunggu. */
+  async pool(userId: string, categories: string[]): Promise<Candidate[]> {
     const { openLicenseOnly } = await this.settings.get();
-    return tx.$queryRaw<Candidate[]>`
+    return this.db.$queryRaw<Candidate[]>`
       SELECT q.id, q.current_revision_id AS "revisionId", c.code AS category, e.last_seen_at AS "lastSeenAt"
       FROM questions q
       JOIN categories c ON c.id = q.category_id

@@ -51,12 +51,12 @@ export class TryoutsService {
     const { id: blueprintId, config } = await this.attempts.blueprint();
     const subtests = config.subtests.filter((s) => mode === 'FULL' || s.id === mode);
     const minutes = mode === 'FULL' ? config.fullMinutes : subtests[0]!.practiceMinutes;
+    const pool = await this.attempts.pool(userId, subtests.flatMap((s) => s.categories));
+    const questions = subtests.flatMap((s) => pickQuestions(pool.filter((q) => s.categories.includes(q.category)), s.categories, s.questions));
     return this.db.$transaction(async (tx) => {
       await this.attempts.lockUser(tx, userId);
       if (await tx.attempt.findFirst({ where: { userId, kind: 'TRYOUT', status: 'ACTIVE' }, select: { id: true } }))
         throw new AppError(409, 'TRYOUT_ALREADY_ACTIVE', 'Masih ada tryout yang berjalan. Lanjutkan yang itu dulu.');
-      const pool = await this.attempts.pool(tx, userId, subtests.flatMap((s) => s.categories));
-      const questions = subtests.flatMap((s) => pickQuestions(pool.filter((q) => s.categories.includes(q.category)), s.categories, s.questions));
       const startedAt = new Date();
       const { id } = await tx.attempt.create({
         data: { userId, kind: 'TRYOUT', mode, blueprintId, startedAt, endsAt: new Date(startedAt.getTime() + minutes * 60_000) },

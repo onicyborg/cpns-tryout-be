@@ -7,3 +7,7 @@ src/generated
 .env.*
 !.env.example
 !.env.test
+
+deploy/.env
+deploy/.versi
+deploy/cadangan
