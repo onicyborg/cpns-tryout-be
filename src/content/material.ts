@@ -10,13 +10,13 @@ const text = z.string().trim().min(1);
  */
 const at = z.int().min(1);
 const visual = z.discriminatedUnion('type', [
-  /** Deret dengan baris selisih atau operasi di bawahnya. `from` adalah indeks suku pertama yang dihubungkan. */
+  /** Deret dengan baris selisih atau operasi di bawahnya. `from` adalah indeks suku pertama yang dihubungkan; setengah berarti di antara dua suku. */
   z.strictObject({
     type: z.literal('sequence'),
     terms: z.array(text).min(3).max(12),
     answer: text,
     answerAt: at,
-    rows: z.array(z.strictObject({ from: z.int().min(0), span: z.int().min(1).max(4).default(1), labels: z.array(z.strictObject({ text, at })).min(1) })).max(3),
+    rows: z.array(z.strictObject({ from: z.number().min(0).multipleOf(0.5), span: z.int().min(1).max(4).default(1), labels: z.array(z.strictObject({ text, at })).min(1) })).max(3),
   }),
   /** Hitungan yang muncul baris demi baris. */
   z.strictObject({ type: z.literal('lines'), lines: z.array(z.strictObject({ text, note: text.optional(), at })).min(1).max(8) }),
