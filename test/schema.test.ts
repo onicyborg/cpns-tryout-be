@@ -20,6 +20,13 @@ test('setiap tabel punya id UUID v7 yang dibuat database', async () => {
   expect((await user()).id).toMatch(V7);
 });
 
+test('jam tersimpan sebagai UTC apa pun zona server database', async () => {
+  const { createdAt } = await user();
+  const [row] = await db.$queryRaw<{ gap: number }[]>`SELECT abs(extract(epoch FROM now() - created_at))::float8 AS gap FROM users`;
+  expect(row!.gap).toBeLessThan(60);
+  expect(Math.abs(Date.now() - createdAt.getTime())).toBeLessThan(60_000);
+});
+
 test('dua Mulai bersamaan hanya menghasilkan satu tryout aktif', async () => {
   const [u, b] = [await user(), await blueprint()];
   const start = () =>

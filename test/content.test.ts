@@ -6,6 +6,7 @@ import { loadEnv } from '../src/config/env.js';
 import { BankError, readBank } from '../src/content/bank.js';
 import { parseBlueprint, readBlueprint } from '../src/content/blueprint.js';
 import { importBank } from '../src/content/import.js';
+import { checkArithmetic } from '../src/content/material.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
 const db = new PrismaService(loadEnv());
@@ -116,4 +117,35 @@ test('kisi-kisi 2026 sesuai PRD dan urutan subtes yang salah ditolak', () => {
   expect(blueprint.subtests.map((s) => [s.questions, s.threshold, s.categories.length])).toEqual([[30, 65, 5], [35, 80, 10], [45, 166, 6]]);
   const raw = JSON.parse(readFileSync('blueprints/2026.json', 'utf8'));
   expect(() => parseBlueprint({ ...raw, subtests: raw.subtests.toReversed() })).toThrow(/berurutan/);
+});
+
+test('langkah, isi kategori, dan pembahasan tambahan diperiksa lalu ikut diimpor', async () => {
+  const steps = { questionId: 'TIU-1', answer: 'B', reviewedAt: '2027-01-05', visual: { type: 'sequence', terms: ['2', '4', '6'], answer: 'dua', answerAt: 1, rows: [] }, steps: [{ title: 'Tambah 2', check: ['2+2=4', '6+2=8'] }] };
+  const content = { summary: 's', tips: [{ when: 'a', do: 'b' }, { when: 'c', do: 'd' }], examples: [{ body: 'x', explanation: 'y' }], explanation: 'z', traps: ['t'] };
+  mkdirSync(join(root, 'langkah'), { recursive: true });
+  mkdirSync(join(root, 'isi_kategori'), { recursive: true });
+  const save = (name: string, value: unknown) => writeFileSync(join(root, name), JSON.stringify(value));
+  try {
+    await run();
+    save('langkah/TIU-1.json', { ...steps, answer: 'C', steps: [{ title: 'Salah hitung', check: ['2+2=5'] }] });
+    await expect(run()).rejects.toThrow('hitungan salah: 2+2=5');
+    save('langkah/TIU-1.json', { ...steps, answer: 'C' });
+    await expect(run()).rejects.toThrow('berbeda dari kunci');
+    save('langkah/TIU-1.json', steps);
+    save('isi_kategori/tiu-deret.json', content);
+    save('pembahasan_tambahan.json', { 'TIU-1': { pembahasan: 'Lebih jelas', jebakan: 'Awas' } });
+    expect(await run()).toMatchObject({ added: 0, revised: 1 });
+    expect(await db.question.findUnique({ where: { code: 'TIU-1' }, include: { currentRevision: true, category: true } })).toMatchObject({
+      currentRevision: { explanation: 'Lebih jelas', trap: 'Awas', steps: { steps: [{ title: 'Tambah 2' }] } },
+      category: { content },
+    });
+    expect(() => readBank(root, blueprint, { release: true })).toThrow('TIU-1: pembahasan belum lengkap');
+  } finally {
+    for (const name of ['langkah', 'isi_kategori', 'pembahasan_tambahan.json']) rmSync(join(root, name), { recursive: true, force: true });
+  }
+});
+
+test('pemeriksa hitungan', () => {
+  for (const ok of ['10-5=5', '3/4*8=6', '(2+3)*4=20', '-2+5=3', '0.25*80=20=5*4']) expect(checkArithmetic(ok), ok).toBe(true);
+  for (const bad of ['10-5=4', '10-5', '2x3=6', '(2+3=5', '1/0=1', '']) expect(checkArithmetic(bad), bad).toBe(false);
 });

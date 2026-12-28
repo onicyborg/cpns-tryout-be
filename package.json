@@ -20,6 +20,7 @@
     "db:deploy": "prisma migrate deploy",
     "content:import": "nest build && node dist/cli.js content:import",
     "admin:create": "nest build && node dist/cli.js admin:create",
+    "user:delete": "nest build && node dist/cli.js user:delete",
     "invite:set": "nest build && node dist/cli.js invite:set"
   },
   "dependencies": {

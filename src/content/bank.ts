@@ -1,12 +1,10 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import type { Blueprint } from './blueprint.js';
+import { byLetter, categoryContent, extraExplanations, letter, questionSteps, type CategoryContent, type Steps } from './material.js';
 
-const LETTERS = ['A', 'B', 'C', 'D', 'E'] as const;
-const letter = z.enum(LETTERS);
-const byLetter = <T extends z.ZodType>(value: T) => z.strictObject({ A: value, B: value, C: value, D: value, E: value });
 const subtest = z.enum(['TWK', 'TIU', 'TKP']);
 const optionalText = z.string().nullish();
 
@@ -58,11 +56,13 @@ export type BankQuestion = {
     weights: Record<string, number> | null;
     explanation: string;
     quickTip: string | null;
+    trap?: string;
+    steps?: Steps;
     source: { name: string; url: string | null; attribution: unknown; reference: unknown };
     license: string | null;
   };
 };
-export type BankCategory = { code: string; subtest: z.infer<typeof subtest>; name: string; order: number; subcategories: { code: string; name: string }[] };
+export type BankCategory = { code: string; subtest: z.infer<typeof subtest>; name: string; order: number; subcategories: { code: string; name: string }[]; content: CategoryContent | null };
 export type Bank = { categories: BankCategory[]; questions: BankQuestion[]; images: Map<string, { path: string; type: string }> };
 
 export class BankError extends Error {
@@ -75,10 +75,33 @@ const IMAGE_TYPES: Record<string, string> = { '.svg': 'image/svg+xml', '.webp': 
 const UNSAFE_SVG = /<script|<foreignObject|\son\w+\s*=|javascript:|(?:href|src)\s*=\s*["'](?!#|data:image\/)/i;
 const sha256 = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 
-/** Membaca dan memeriksa seluruh bank. Tidak menulis apa pun ke folder bank. */
-export function readBank(dir: string, blueprint: Blueprint): Bank {
+/** Pembahasan lebih pendek dari ini dianggap belum layak dibuka (PRD bagian 7). */
+const SHORT = 80;
+
+/**
+ * Membaca dan memeriksa seluruh bank. Tidak menulis apa pun ke folder bank.
+ * `release` juga menolak isi yang belum lengkap menurut PRD bagian 8.
+ */
+export function readBank(dir: string, blueprint: Blueprint, { release = false } = {}): Bank {
   const json = (name: string): unknown => JSON.parse(readFileSync(join(dir, name), 'utf8'));
   const problems: string[] = [];
+  const optional = <T extends z.ZodType>(name: string, schema: T): z.output<T> | null => {
+    if (!existsSync(join(dir, name))) return null;
+    const parsed = schema.safeParse(json(name));
+    if (parsed.success) return parsed.data;
+    problems.push(...parsed.error.issues.map((i) => `${name}: ${i.path.join('.')} ${i.message}`));
+    return null;
+  };
+  const extras = optional('pembahasan_tambahan.json', extraExplanations) ?? {};
+  const solutions = new Map(
+    (existsSync(join(dir, 'langkah')) ? readdirSync(join(dir, 'langkah')) : [])
+      .filter((f) => f.endsWith('.json'))
+      .flatMap((f) => {
+        const solution = optional(`langkah/${f}`, questionSteps);
+        if (solution && `${solution.questionId}.json` !== f) problems.push(`langkah/${f}: questionId tidak sama dengan nama berkasnya`);
+        return solution ? [[solution.questionId, solution] as const] : [];
+      }),
+  );
   const grades = quality.parse(json('mutu.json'));
   const tax = taxonomy.parse(json('kategori.json'));
   const withheld = z.record(z.string(), z.string()).parse(json('ditahan.json'));
@@ -90,7 +113,9 @@ export function readBank(dir: string, blueprint: Blueprint): Bank {
     st.categories.forEach((code, i) => {
       const m = materials.get(code);
       if (!m || m.subtes !== st.id) return void problems.push(`${code}: tidak ada di kategori.json untuk ${st.id}`);
-      categories.push({ code, subtest: st.id, name: m.nama, order: i + 1, subcategories: m.submateri.map((s) => ({ code: s.id, name: s.nama })) });
+      const content = optional(`isi_kategori/${code}.json`, categoryContent);
+      if (release && !content) problems.push(`${code}: isi kategori belum ada`);
+      categories.push({ code, subtest: st.id, name: m.nama, order: i + 1, subcategories: m.submateri.map((s) => ({ code: s.id, name: s.nama })), content });
     });
   }
   const byCode = new Map(categories.map((c) => [c.code, c]));
@@ -150,14 +175,29 @@ export function readBank(dir: string, blueprint: Blueprint): Bank {
       const ref = readImage(code, file);
       if (ref) optionImages[key] = ref;
     }
+    const extra = extras[code];
+    const explanation = extra?.pembahasan ?? q.pembahasan.trim();
+    const solution = solutions.get(code);
+    if (solution && solution.answer !== q.kunci) problems.push(`${code}: jawaban di langkah (${solution.answer}) berbeda dari kunci (${q.kunci})`);
+    if (solution?.steps.visual.type === 'sequence') {
+      const { terms, answer } = solution.steps.visual;
+      if (!terms.every((t) => t === '?' || q.soal.includes(t))) problems.push(`${code}: suku deret di langkah tidak ada di soal`);
+      if (!q.opsi[solution.answer].includes(answer)) problems.push(`${code}: hasil langkah berbeda dari teks opsi`);
+    }
+    if (release && explanation.length < SHORT) problems.push(`${code}: pembahasan belum lengkap`);
+    if (release && q.subtes === 'TIU' && !solution) problems.push(`${code}: langkah animasi belum ada`);
+
+    // trap dan steps hanya ikut kalau ada, supaya hash soal yang tidak berubah tetap sama.
     const revision: BankQuestion['revision'] = {
       body: q.soal,
       options: q.opsi,
       images: { body: (q.gambar_lokal ?? []).flatMap((f) => readImage(code, f) ?? []), options: optionImages },
       answerKey: isTkp ? null : q.kunci,
       weights: isTkp ? (grade.bobot ?? null) : null,
-      explanation: q.pembahasan.trim(),
-      quickTip: q.trik?.trim() || null,
+      explanation,
+      quickTip: extra?.cara_cepat ?? (q.trik?.trim() || null),
+      ...(extra?.jebakan && { trap: extra.jebakan }),
+      ...(solution && { steps: solution.steps }),
       source: { name: q.sumber, url: q.url || null, attribution: q.atribusi ?? null, reference: q.referensi ?? null },
       license: q.lisensi || null,
     };

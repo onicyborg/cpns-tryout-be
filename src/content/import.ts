@@ -40,7 +40,8 @@ export async function importBank(db: PrismaClient, blueprint: Blueprint, bank: B
 
       const categoryIds = new Map<string, string>();
       const subcategoryIds = new Map<string, string>();
-      for (const { subcategories, code, ...data } of bank.categories) {
+      for (const { subcategories, code, content, ...rest } of bank.categories) {
+        const data = { ...rest, content: json(content) };
         const { id } = await tx.category.upsert({ where: { code }, create: { code, ...data }, update: data });
         categoryIds.set(code, id);
         for (const s of subcategories) {

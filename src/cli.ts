@@ -1,9 +1,11 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import { InvitesService } from './admin/invites.service.js';
 import { AppModule } from './app.module.js';
 import { AuthService } from './auth/auth.service.js';
 import { emailSchema } from './auth/auth.schemas.js';
 import { hashPassword, randomToken } from './auth/crypto.js';
+import { AppError } from './common/app-error.js';
 import { ENV, type Env } from './config/env.js';
 import { readBank } from './content/bank.js';
 import { readBlueprint } from './content/blueprint.js';
@@ -12,17 +14,19 @@ import { PrismaService } from './prisma/prisma.service.js';
 
 const BLUEPRINT = 'blueprints/2026.json';
 const USAGE = `Perintah:
-  content:import [folder cpns-bank] [--check]
+  content:import [folder cpns-bank] [--check] [--release]
   admin:create <email>
+  user:delete <email>
   invite:set <kode> <batas pemakaian>`;
 
 const [command, ...rest] = process.argv.slice(2);
-const args = rest;
+const args = rest.filter((a) => !a.startsWith('--'));
+const flags = new Set(rest.filter((a) => a.startsWith('--')));
 
-async function withApp<T>(run: (db: PrismaService, auth: AuthService, env: Env) => Promise<T>) {
+async function withApp<T>(run: (db: PrismaService, auth: AuthService, env: Env, invites: InvitesService) => Promise<T>) {
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
   try {
-    return await run(app.get(PrismaService), app.get(AuthService), app.get<Env>(ENV));
+    return await run(app.get(PrismaService), app.get(AuthService), app.get<Env>(ENV), app.get(InvitesService));
   } finally {
     await app.close();
   }
@@ -31,11 +35,11 @@ async function withApp<T>(run: (db: PrismaService, auth: AuthService, env: Env) 
 const commands: Record<string, () => Promise<void>> = {
   'content:import': () =>
     withApp(async (db, _auth, env) => {
-      const dir = args.find((a) => a !== '--check') ?? process.env.BANK_DIR;
+      const dir = args[0] ?? process.env.BANK_DIR;
       if (!dir) throw new Error(USAGE);
       const blueprint = readBlueprint(BLUEPRINT);
-      const bank = readBank(dir, blueprint);
-      if (args.includes('--check')) return console.log(`Bank aman: ${bank.questions.length} soal, ${bank.categories.length} kategori, ${bank.images.size} gambar. Tidak ada yang ditulis.`);
+      const bank = readBank(dir, blueprint, { release: flags.has('--release') });
+      if (flags.has('--check')) return console.log(`Bank aman: ${bank.questions.length} soal, ${bank.categories.length} kategori, ${bank.images.size} gambar. Tidak ada yang ditulis.`);
       console.log('Impor selesai:', await importBank(db, blueprint, bank, env.IMAGE_DIR));
     }),
 
@@ -51,18 +55,22 @@ const commands: Record<string, () => Promise<void>> = {
       console.log(`Admin dibuat. Buka tautan ini dalam 60 menit untuk membuat kata sandi:\n${auth.link('kata-sandi-baru', await auth.issueToken(db, user.id, 'RESET'))}`);
     }),
 
-  'invite:set': () =>
+  'user:delete': () =>
     withApp(async (db) => {
+      const { email } = emailSchema.parse({ email: args[0] });
+      const { count } = await db.user.deleteMany({ where: { email } });
+      console.log(count ? 'Akun itu dan seluruh riwayatnya sudah dihapus.' : 'Akun dengan email itu tidak ada.');
+    }),
+  'invite:set': () =>
+    withApp(async (_db, _auth, _env, invites) => {
       const code = args[0]?.trim().toUpperCase();
       const maxUses = Number(args[1]);
       if (!code || !Number.isInteger(maxUses) || maxUses < 1) throw new Error(USAGE);
-      const used = (await db.inviteCode.findUnique({ where: { code } }))?.usedCount ?? 0;
-      if (used > maxUses) throw new Error(`Kode itu sudah dipakai ${used} kali, jadi batasnya minimal ${used}.`);
-      await db.$transaction([
-        db.inviteCode.updateMany({ where: { code: { not: code } }, data: { active: false } }),
-        db.inviteCode.upsert({ where: { code }, create: { code, maxUses }, update: { maxUses, active: true } }),
-      ]);
-      console.log(`Kode ${code} aktif: terpakai ${used} dari ${maxUses}.`);
+      try {
+        console.log('Kode aktif:', await invites.set(code, maxUses));
+      } catch (e) {
+        throw new Error((e instanceof AppError && e.fields?.maxUses) || String(e), { cause: e });
+      }
     }),
 };
 
