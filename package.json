@@ -17,24 +17,32 @@
     "test": "vitest run",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "content:import": "nest build && node dist/cli.js content:import",
+    "admin:create": "nest build && node dist/cli.js admin:create",
+    "invite:set": "nest build && node dist/cli.js invite:set"
   },
   "dependencies": {
     "@nestjs/common": "^12.7.6",
     "@nestjs/core": "^12.7.6",
+    "@nestjs/jwt": "^12.0.6",
     "@nestjs/platform-express": "^12.7.6",
+    "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "cookie-parser": "^1.4.7",
     "helmet": "^9.0.0",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "uuid": "^14.0.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@nestjs/cli": "^12.1.0",
     "@nestjs/testing": "^12.7.6",
+    "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",

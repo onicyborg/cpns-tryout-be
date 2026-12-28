@@ -6,6 +6,8 @@ export class AppError extends HttpException {
     status: number,
     readonly code: string,
     message: string,
+    /** Pesan per isian, hanya untuk kode VALIDATION. */
+    readonly fields?: Record<string, string>,
   ) {
     super(message, status);
   }

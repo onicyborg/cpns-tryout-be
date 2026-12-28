@@ -1,0 +1,64 @@
+{
+  "id": "2026",
+  "source": "KepmenPANRB 674/2026",
+  "examStartsOn": "2027-02-02",
+  "fullMinutes": 100,
+  "subtests": [
+    {
+      "id": "TWK",
+      "questions": 30,
+      "scoring": {
+        "type": "KEY",
+        "correct": 5
+      },
+      "threshold": 65,
+      "practiceMinutes": 27,
+      "categories": [
+        "twk-nasionalisme",
+        "twk-integritas",
+        "twk-bela-negara",
+        "twk-empat-konsensus",
+        "twk-bahasa-indonesia"
+      ]
+    },
+    {
+      "id": "TIU",
+      "questions": 35,
+      "scoring": {
+        "type": "KEY",
+        "correct": 5
+      },
+      "threshold": 80,
+      "practiceMinutes": 32,
+      "categories": [
+        "tiu-silogisme",
+        "tiu-induktif",
+        "tiu-analitis",
+        "tiu-berhitung",
+        "tiu-deret",
+        "tiu-perbandingan-kuantitatif",
+        "tiu-soal-cerita",
+        "tiu-figural-serial",
+        "tiu-figural-analogi",
+        "tiu-figural-matriks"
+      ]
+    },
+    {
+      "id": "TKP",
+      "questions": 45,
+      "scoring": {
+        "type": "WEIGHT"
+      },
+      "threshold": 166,
+      "practiceMinutes": 41,
+      "categories": [
+        "tkp-pelayanan-publik",
+        "tkp-jejaring-kerja",
+        "tkp-sosial-budaya",
+        "tkp-tik",
+        "tkp-profesionalisme",
+        "tkp-anti-radikalisme"
+      ]
+    }
+  ]
+}

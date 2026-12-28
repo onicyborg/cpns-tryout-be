@@ -1,16 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
-import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { setupApp } from '../src/setup.js';
+import { createApp } from './create-app.js';
 
 let app: INestApplication;
 beforeAll(async () => {
-  app = (await Test.createTestingModule({ imports: [AppModule] }).compile()).createNestApplication({ logger: false });
-  setupApp(app);
-  await app.init();
+  app = await createApp();
 });
 afterAll(() => app.close());
 

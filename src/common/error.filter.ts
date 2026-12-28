@@ -21,7 +21,7 @@ export class ErrorFilter implements ExceptionFilter {
     if (res.headersSent) return void res.end();
 
     if (exception instanceof AppError) {
-      return void res.status(exception.getStatus()).json({ error: { code: exception.code, message: exception.message } });
+      return void res.status(exception.getStatus()).json({ error: { code: exception.code, message: exception.message, fields: exception.fields } });
     }
 
     const status = exception instanceof HttpException ? exception.getStatus() : 500;
