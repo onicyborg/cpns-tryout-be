@@ -21,7 +21,7 @@ API berjalan di http://localhost:4000/api/v1. Pemeriksaan kesehatan: `/health` d
 | `pnpm invite:set <kode> <batas>` | Mengaktifkan kode undangan. Kode lain dimatikan |
 | `pnpm admin:create <email>` | Membuat admin, atau menjadikan akun yang ada sebagai admin |
 
-Tanpa `RESEND_API_KEY`, email ditulis ke `storage/mail` dan tidak dikirim.
+Tanpa `RESEND_API_KEY`, email ditulis ke `storage/mail` sebagai berkas HTML dan tidak dikirim. Buka berkas terbaru di browser, lalu klik tombolnya.
 
 ## Pengujian
 

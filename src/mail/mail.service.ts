@@ -34,7 +34,9 @@ export class MailService implements OnModuleDestroy {
     const text = [...paragraphs, ...(action ? [`${action.label}: ${action.url}`] : []), FOOTER].join('\n\n');
     if (!this.env.RESEND_API_KEY) {
       await mkdir(this.env.MAIL_DIR, { recursive: true });
-      await writeFile(join(this.env.MAIL_DIR, `${uuidv7()}.json`), JSON.stringify({ to, subject, text }, null, 2));
+      // HTML yang sama dengan email aslinya, supaya tombolnya bisa langsung diklik di browser.
+      const head = `<!doctype html><meta charset="utf-8"><title>${escape(subject)}</title><p>Untuk: ${escape(to)}</p>`;
+      await writeFile(join(this.env.MAIL_DIR, `${uuidv7()}.html`), head + html(paragraphs, action));
       return;
     }
     const res = await fetch('https://api.resend.com/emails', {

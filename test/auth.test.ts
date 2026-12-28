@@ -34,15 +34,18 @@ const me = (cookie: string[]) => request(app.getHttpServer()).get('/api/v1/me').
 const code = (res: request.Response) => res.body.error?.code;
 const cookies = (res: request.Response) => ((res.headers['set-cookie'] ?? []) as unknown as string[]).map((c) => c.split(';')[0]!);
 
-async function mails(): Promise<{ to: string; subject: string; text: string }[]> {
+async function mails(): Promise<{ subject: string; html: string }[]> {
   await app.get(MailService).idle();
   try {
-    return readdirSync(MAIL).sort().map((f) => JSON.parse(readFileSync(`${MAIL}/${f}`, 'utf8')));
+    return readdirSync(MAIL).sort().map((f) => {
+      const html = readFileSync(`${MAIL}/${f}`, 'utf8');
+      return { subject: html.match(/<title>(.*?)<\/title>/)![1]!, html };
+    });
   } catch {
     return [];
   }
 }
-const lastToken = async () => (await mails()).at(-1)!.text.match(/#(\S+)/)![1]!;
+const lastToken = async () => (await mails()).at(-1)!.html.match(/href="[^"#]+#([\w-]{43})"/)![1]!;
 async function join(user = rani) {
   await post('/auth/register', user).expect(202);
   await post('/auth/verify-email', { token: await lastToken() }).expect(204);
