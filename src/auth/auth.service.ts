@@ -31,7 +31,7 @@ export class AuthService {
   async register({ name, email, password, inviteCode }: RegisterInput, ip: string) {
     await this.limits.hit({ key: `register:ip:${ip}`, max: 5, seconds: HOUR });
     const invite = { code: inviteCode, active: true, usedCount: { lt: this.db.inviteCode.fields.maxUses } };
-    const invalid = () => new AppError(400, 'INVITE_INVALID', 'Kode undangan salah atau kuotanya sudah habis.');
+    const invalid = () => new AppError(400, 'INVITE_INVALID', 'Kode ini salah atau kuotanya sudah habis. Minta kode baru ke pemberinya.');
     if (!(await this.db.inviteCode.findFirst({ where: invite }))) throw invalid();
 
     const passwordHash = await hashPassword(password);
@@ -71,10 +71,10 @@ export class AuthService {
     ];
     await this.limits.hit(...limits);
     const user = await this.db.user.findUnique({ where: { email } });
-    if (!(await checkPassword(user?.passwordHash, password)) || !user) throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau kata sandi salah.');
+    if (!(await checkPassword(user?.passwordHash, password)) || !user) throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau kata sandi tidak cocok. Periksa lagi, atau atur ulang kata sandimu.');
     // Hanya percobaan gagal yang dihitung.
     await this.limits.refund(...limits);
-    if (user.disabledAt) throw new AppError(403, 'ACCOUNT_DISABLED', 'Akunmu dimatikan. Hubungi yang mengundangmu.');
+    if (user.disabledAt) throw new AppError(403, 'ACCOUNT_DISABLED', 'Akun ini dimatikan. Hubungi orang yang memberimu kode undangan.');
     if (!user.emailVerifiedAt) throw new AppError(403, 'EMAIL_NOT_VERIFIED', 'Emailmu belum diverifikasi.');
 
     const refresh = randomToken();

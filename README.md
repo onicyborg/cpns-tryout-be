@@ -4,7 +4,7 @@ API Jitu. NestJS 12, Prisma 7, PostgreSQL 18. Memakai PNPM dan Node 24.
 
 ```bash
 pnpm install
-cp .env.example .env
+cp .env.example .env   # lalu isi JWT_SECRET
 createdb -h localhost -U postgres jitu
 pnpm db:generate
 pnpm db:migrate
@@ -12,6 +12,16 @@ pnpm dev
 ```
 
 API berjalan di http://localhost:4000/api/v1. Pemeriksaan kesehatan: `/health` dan `/health/ready`.
+
+## Perintah server
+
+| Perintah | Fungsi |
+|---|---|
+| `pnpm content:import <folder cpns-bank>` | Impor soal. Aman diulang. Tambah `--check` untuk memeriksa saja. Tanpa folder, dipakai `BANK_DIR` |
+| `pnpm invite:set <kode> <batas>` | Mengaktifkan kode undangan. Kode lain dimatikan |
+| `pnpm admin:create <email>` | Membuat admin, atau menjadikan akun yang ada sebagai admin |
+
+Tanpa `RESEND_API_KEY`, email ditulis ke `storage/mail` dan tidak dikirim.
 
 ## Pengujian
 
