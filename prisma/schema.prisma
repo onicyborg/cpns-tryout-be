@@ -1,0 +1,289 @@
+// Semua tabel memakai ID UUID v7 yang dibuat PostgreSQL 18 lewat uuidv7().
+// ID tetap dari cpns-bank (misalnya TIU-05144) disimpan di kolom `code`.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum EmailTokenKind {
+  VERIFY
+  RESET
+}
+
+enum Subtest {
+  TWK
+  TIU
+  TKP
+}
+
+enum AttemptKind {
+  TRYOUT
+  PRACTICE
+}
+
+enum TryoutMode {
+  FULL
+  TWK
+  TIU
+  TKP
+}
+
+enum AttemptStatus {
+  ACTIVE
+  FINISHED
+}
+
+enum FinishReason {
+  SUBMITTED
+  TIME_UP
+}
+
+model User {
+  id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name            String
+  /// Selalu huruf kecil, dijaga CHECK di migrasi.
+  email           String    @unique
+  passwordHash    String    @map("password_hash")
+  role            Role      @default(USER)
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  disabledAt      DateTime? @map("disabled_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions    Session[]
+  emailTokens EmailToken[]
+  attempts    Attempt[]
+  exposures   QuestionExposure[]
+
+  @@map("users")
+}
+
+model Session {
+  id           String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  refreshHash  String    @unique @map("refresh_hash")
+  previousHash String?   @unique @map("previous_hash")
+  rotatedAt    DateTime? @map("rotated_at") @db.Timestamptz(3)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model EmailToken {
+  id        String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId    String         @map("user_id") @db.Uuid
+  kind      EmailTokenKind
+  tokenHash String         @unique @map("token_hash")
+  expiresAt DateTime       @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime?      @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+  @@map("email_tokens")
+}
+
+model InviteCode {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  code      String   @unique
+  maxUses   Int      @map("max_uses")
+  usedCount Int      @default(0) @map("used_count")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("invite_codes")
+}
+
+model RateLimit {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  key         String
+  windowStart DateTime @map("window_start") @db.Timestamptz(3)
+  count       Int      @default(0)
+
+  @@unique([key, windowStart])
+  @@index([windowStart])
+  @@map("rate_limits")
+}
+
+model AppSetting {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  key       String   @unique
+  value     Json
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("app_settings")
+}
+
+model Blueprint {
+  id     String  @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// Misalnya "2026".
+  code   String  @unique
+  config Json
+  active Boolean @default(false)
+
+  attempts Attempt[]
+
+  @@map("blueprints")
+}
+
+model Category {
+  id      String  @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// Dari kategori.json, misalnya "twk-nasionalisme".
+  code    String  @unique
+  subtest Subtest
+  name    String
+  order   Int
+  content Json?
+
+  subcategories Subcategory[]
+  questions     Question[]
+  attempts      Attempt[]
+
+  @@index([subtest, order])
+  @@map("categories")
+}
+
+model Subcategory {
+  id         String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  categoryId String @map("category_id") @db.Uuid
+  code       String
+  name       String
+
+  category  Category   @relation(fields: [categoryId], references: [id])
+  questions Question[]
+
+  @@unique([categoryId, code])
+  @@map("subcategories")
+}
+
+model Question {
+  id                String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// ID bank, misalnya "TIU-05144". Tidak pernah berubah.
+  code              String    @unique
+  categoryId        String    @map("category_id") @db.Uuid
+  subcategoryId     String?   @map("subcategory_id") @db.Uuid
+  currentRevisionId String?   @unique @map("current_revision_id") @db.Uuid
+  eligible          Boolean   @default(false)
+  openLicense       Boolean   @default(false) @map("open_license")
+  disabledAt        DateTime? @map("disabled_at") @db.Timestamptz(3)
+  disabledReason    String?   @map("disabled_reason")
+
+  category         Category           @relation(fields: [categoryId], references: [id])
+  subcategory      Subcategory?       @relation(fields: [subcategoryId], references: [id])
+  currentRevision  QuestionRevision?  @relation("CurrentRevision", fields: [currentRevisionId], references: [id])
+  revisions        QuestionRevision[] @relation("QuestionRevisions")
+  attemptQuestions AttemptQuestion[]
+  exposures        QuestionExposure[]
+
+  @@index([categoryId, eligible])
+  @@map("questions")
+}
+
+model QuestionRevision {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  questionId  String   @map("question_id") @db.Uuid
+  hash        String
+  body        String
+  options     Json
+  images      Json
+  answerKey   String?  @map("answer_key")
+  weights     Json?
+  explanation String
+  quickTip    String?  @map("quick_tip")
+  trap        String?
+  steps       Json?
+  source      Json
+  license     String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  question         Question          @relation("QuestionRevisions", fields: [questionId], references: [id])
+  currentFor       Question?         @relation("CurrentRevision")
+  attemptQuestions AttemptQuestion[]
+
+  @@index([questionId])
+  @@map("question_revisions")
+}
+
+model ImportRun {
+  id         String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  startedAt  DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz(3)
+  summary    Json?
+
+  @@map("import_runs")
+}
+
+model Attempt {
+  id           String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId       String        @map("user_id") @db.Uuid
+  kind         AttemptKind
+  mode         TryoutMode?
+  categoryId   String?       @map("category_id") @db.Uuid
+  blueprintId  String        @map("blueprint_id") @db.Uuid
+  status       AttemptStatus @default(ACTIVE)
+  startedAt    DateTime      @default(now()) @map("started_at") @db.Timestamptz(3)
+  endsAt       DateTime?     @map("ends_at") @db.Timestamptz(3)
+  finishedAt   DateTime?     @map("finished_at") @db.Timestamptz(3)
+  finishReason FinishReason? @map("finish_reason")
+  scores       Json?
+
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  Category?         @relation(fields: [categoryId], references: [id])
+  blueprint Blueprint         @relation(fields: [blueprintId], references: [id])
+  questions AttemptQuestion[]
+
+  @@index([userId, kind, finishedAt(sort: Desc)])
+  @@index([status, endsAt])
+  @@map("attempts")
+}
+
+model AttemptQuestion {
+  id         String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  attemptId  String    @map("attempt_id") @db.Uuid
+  position   Int
+  questionId String    @map("question_id") @db.Uuid
+  revisionId String    @map("revision_id") @db.Uuid
+  answer     String?   @db.Char(1)
+  answeredAt DateTime? @map("answered_at") @db.Timestamptz(3)
+  points     Int?
+
+  attempt  Attempt          @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question         @relation(fields: [questionId], references: [id])
+  revision QuestionRevision @relation(fields: [revisionId], references: [id])
+
+  @@unique([attemptId, position])
+  @@unique([attemptId, questionId])
+  @@map("attempt_questions")
+}
+
+model QuestionExposure {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  questionId String   @map("question_id") @db.Uuid
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  times      Int      @default(1)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id])
+
+  @@unique([userId, questionId])
+  @@map("question_exposures")
+}
