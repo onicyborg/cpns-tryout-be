@@ -1,3 +1,7 @@
 allowBuilds:
   '@prisma/engines': true
   prisma: true
+# Dibawa oleh alat Prisma. Bisa dihapus setelah Prisma memakai versi yang sudah diperbaiki.
+overrides:
+  effect: ^3.22.1
+  mysql2: ^3.25.0

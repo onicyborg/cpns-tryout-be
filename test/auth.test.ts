@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { ipKey } from '../src/auth/auth.guard.js';
 import { hashToken } from '../src/auth/crypto.js';
 import { MailService } from '../src/mail/mail.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -28,8 +29,8 @@ beforeEach(async () => {
 });
 
 let ip = 0;
-const post = (path: string, body: object = {}, cookie: string[] = []) =>
-  request(app.getHttpServer()).post(`/api/v1${path}`).set('Origin', ORIGIN).set('x-real-ip', `10.0.0.${++ip}`).set('Cookie', cookie).send(body);
+const post = (path: string, body: object = {}, cookie: string[] = [], from = `10.0.0.${++ip}`) =>
+  request(app.getHttpServer()).post(`/api/v1${path}`).set('Origin', ORIGIN).set('x-real-ip', from).set('Cookie', cookie).send(body);
 const me = (cookie: string[]) => request(app.getHttpServer()).get('/api/v1/me').set('Cookie', cookie);
 const code = (res: request.Response) => res.body.error?.code;
 const cookies = (res: request.Response) => ((res.headers['set-cookie'] ?? []) as unknown as string[]).map((c) => c.split(';')[0]!);
@@ -62,7 +63,7 @@ test('daftar, verifikasi, lalu masuk', async () => {
 
   const res = await post('/auth/login', rani).expect(204);
   for (const c of res.headers['set-cookie'] as unknown as string[]) expect(c).toMatch(/HttpOnly; SameSite=Lax/);
-  const profile = await me(cookies(res)).expect(200);
+  const profile = await me(cookies(res)).expect(200).expect('Cache-Control', 'no-store');
   expect(profile.body).toEqual({ id: expect.any(String), name: 'Rani', email: 'rani@example.com', role: 'USER' });
   expect(await db.inviteCode.findFirst()).toMatchObject({ usedCount: 1 });
 });
@@ -156,13 +157,51 @@ test('ganti kata sandi hanya mengeluarkan perangkat lain', async () => {
   await me(other).expect(401);
 });
 
-test('lima kali gagal mengunci email itu, dan yang berhasil tidak dihitung', async () => {
+test('lima kali gagal mengunci email itu dari alamat yang sama, dan yang berhasil tidak dihitung', async () => {
   await join();
   for (let i = 0; i < 6; i++) await login();
-  const wrong = () => post('/auth/login', { ...rani, password: 'salah-sekali' });
+  const wrong = () => post('/auth/login', { ...rani, password: 'salah-sekali' }, [], '10.1.0.1');
   const statuses = (await Promise.all(Array.from({ length: 8 }, wrong))).map((r) => r.status).sort();
   expect(statuses).toEqual([401, 401, 401, 401, 401, 429, 429, 429]);
-  expect(code(await post('/auth/login', rani))).toBe('RATE_LIMITED');
+  expect(code(await post('/auth/login', rani, [], '10.1.0.1'))).toBe('RATE_LIMITED');
+  // Pemilik akun di alamat lain tidak ikut terkunci.
+  await login();
+});
+
+test('tebakan dari banyak alamat tetap dibatasi per email', async () => {
+  await join();
+  const statuses = (await Promise.all(Array.from({ length: 24 }, () => post('/auth/login', { ...rani, password: 'salah-sekali' })))).map((r) => r.status);
+  expect(statuses.filter((s) => s === 401)).toHaveLength(20);
+});
+
+test('satu blok IPv6 dihitung sebagai satu alamat', () => {
+  expect(ipKey('2001:db8:1:2::5')).toBe(ipKey('2001:db8:1:2:aaaa:bbbb:cccc:dddd'));
+  expect(ipKey('2001:db8::5')).toBe('2001:db8:0:0::/64');
+  expect(ipKey('2001:db8:1:3::5')).not.toBe(ipKey('2001:db8:1:2::5'));
+  for (const v4 of ['203.0.113.7', '::ffff:203.0.113.7']) expect(ipKey(v4)).toBe(v4);
+});
+
+test('satu alamat tidak bisa mengirim email ke banyak orang', async () => {
+  const send = (i: number) => post('/auth/forgot-password', { email: `orang${i}@example.com` }, [], '10.1.0.2');
+  const statuses = (await Promise.all(Array.from({ length: 23 }, (_, i) => send(i)))).map((r) => r.status);
+  expect(statuses.filter((s) => s === 202)).toHaveLength(20);
+});
+
+test('permintaan tanpa login dibatasi per alamat', async () => {
+  const statuses: number[] = [];
+  // Dua putaran, karena hitungannya mulai lagi kalau menitnya berganti di tengah.
+  for (let round = 0; round < 2 && !statuses.includes(429); round++)
+    for (let i = 0; i < 31; i++) statuses.push(...(await Promise.all(Array.from({ length: 10 }, () => post('/auth/refresh', {}, [], '10.1.0.3')))).map((r) => r.status));
+  expect(statuses).toContain(429);
+});
+
+test('nama pendaftar tidak ikut terkirim ke email yang belum terbukti miliknya', async () => {
+  await post('/auth/register', { ...rani, name: 'Klaim di jahat.example' }).expect(202);
+  await post('/auth/resend-verification', { email: rani.email }).expect(202);
+  await post('/auth/forgot-password', { email: rani.email }).expect(202);
+  const sent = await mails();
+  expect(sent).toHaveLength(3);
+  for (const { html } of sent) expect(html).not.toContain('jahat.example');
 });
 
 test('permintaan dari situs lain dan isian salah ditolak', async () => {
@@ -182,11 +221,11 @@ test('token dan kata sandi hanya disimpan sebagai hash', async () => {
 
 test('setelah lima kali gagal, atur ulang kata sandi langsung membuka kuncinya', async () => {
   await join();
-  for (let i = 0; i < 5; i++) await post('/auth/login', { ...rani, password: 'salah-sekali' }).expect(401);
-  await post('/auth/login', rani).expect(429);
+  for (let i = 0; i < 5; i++) await post('/auth/login', { ...rani, password: 'salah-sekali' }, [], '10.1.0.4').expect(401);
+  await post('/auth/login', rani, [], '10.1.0.4').expect(429);
   await post('/auth/forgot-password', { email: rani.email }).expect(202);
   await post('/auth/reset-password', { token: await lastToken(), password: 'kata-sandi-baru' }).expect(204);
-  await login('kata-sandi-baru');
+  await post('/auth/login', { ...rani, password: 'kata-sandi-baru' }, [], '10.1.0.4').expect(204);
 });
 
 test('nama tanpa huruf dan karakter nol dijawab 400', async () => {

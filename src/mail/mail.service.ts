@@ -14,15 +14,21 @@ export class MailService implements OnModuleDestroy {
 
   /** Tidak ditunggu, supaya lamanya jawaban tidak membocorkan apakah suatu email terdaftar. */
   send(mail: Mail) {
-    const job = this.deliver(mail)
+    this.defer(`Email "${mail.subject}"`, () => this.deliver(mail));
+  }
+
+  /** Untuk pekerjaan yang hanya terjadi kalau akunnya ada: pencarian dan penulisannya juga tidak boleh terasa di lamanya jawaban. */
+  defer(label: string, run: () => Promise<void>) {
+    const job = run()
       // Alamat penerima sengaja tidak masuk log.
-      .catch((e: unknown) => this.logger.error(`Email "${mail.subject}" gagal dikirim: ${e instanceof Error ? e.message : 'tidak diketahui'}`))
+      .catch((e: unknown) => this.logger.error(`${label} gagal: ${e instanceof Error ? e.message : 'tidak diketahui'}`))
       .finally(() => this.pending.delete(job));
     this.pending.add(job);
   }
 
   async idle() {
-    await Promise.all(this.pending);
+    // Pekerjaan yang ditunda bisa menambah email baru.
+    while (this.pending.size) await Promise.all(this.pending);
   }
 
   onModuleDestroy() {
