@@ -12,7 +12,7 @@ Caranya sama dengan ScamTracker. Setiap PR dan push ke `main` hanya diperiksa. P
    restrict,command="/opt/jitu/receive-release.sh web" ssh-ed25519 ... cpns-tryout-fe
    ```
    Kunci itu hanya bisa mengirim rilis, tidak bisa membuka terminal.
-4. Salin `nginx.conf` ke `/etc/nginx/sites-available/jitu`, ganti domainnya, aktifkan, jalankan `nginx -t`, lalu reload. Sesuaikan `listen` dan `set_real_ip_from` kalau VPS-nya tidak di belakang proxy penyedia.
+4. Salin `nginx.conf` ke `/etc/nginx/sites-available/jitu`, aktifkan, jalankan `nginx -t`, lalu reload. Sesuaikan `listen` dan `set_real_ip_from` kalau VPS-nya tidak di belakang proxy penyedia.
 
 ## Menyiapkan GitHub, sekali saja
 
