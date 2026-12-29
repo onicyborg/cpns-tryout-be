@@ -1,5 +1,0 @@
-import { defineConfig } from 'vitest/config';
-export default defineConfig({
-    test: { include: ['test/**/*.test.ts'], globalSetup: 'test/global-setup.ts', setupFiles: 'test/setup.ts', fileParallelism: false },
-});
-//# sourceMappingURL=vitest.config.js.map
