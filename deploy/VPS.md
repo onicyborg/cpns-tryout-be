@@ -44,7 +44,7 @@ cd /opt/jitu
 ./compose.sh exec api node dist/cli.js admin:create email@kamu
 ```
 
-Setelah isi bank soal berubah, salin ulang `cpns-bank` dan ulangi `content:import`. Kalau isi folder `deploy` berubah, salin ulang juga ke `/opt/jitu`, karena rilis tidak memperbaruinya.
+Setelah impor berhasil, kosongkan isi `/opt/jitu/cpns-bank`. Web hanya memakai database dan volume gambar. Setelah isi bank soal berubah, salin ulang isinya, ulangi `content:import`, lalu kosongkan lagi. Kalau isi folder `deploy` berubah, salin ulang juga ke `/opt/jitu`, karena rilis tidak memperbaruinya.
 
 ## Cadangan
 
