@@ -18,6 +18,8 @@ const refreshExpiry = () => new Date(Date.now() + REFRESH_DAYS * 24 * HOUR * 100
 export type Tokens = { access: string; refresh: string };
 type Db = Prisma.TransactionClient;
 
+const LINK_FACTS: [string, string][] = [['Berlaku selama', '60 menit'], ['Bisa dipakai', '1 kali']];
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -114,8 +116,13 @@ export class AuthService {
     this.mail.send({
       to: user.email,
       subject: 'Atur ulang kata sandi Jitu',
-      paragraphs: [`Halo ${user.name},`, 'Buka tautan ini untuk membuat kata sandi baru. Tautan berlaku 60 menit dan hanya bisa dipakai sekali.', 'Kalau kamu tidak memintanya, abaikan email ini. Kata sandimu tidak berubah.'],
+      preview: 'Buat kata sandi baru lewat tautan yang berlaku 60 menit.',
+      title: 'Buat kata sandi baru',
+      paragraphs: [`Halo ${user.name},`, 'Ada permintaan untuk mengganti kata sandi akunmu. Tekan tombol di bawah untuk membuat yang baru.'],
       action: { label: 'Buat kata sandi baru', url: this.link('kata-sandi-baru', token) },
+      facts: LINK_FACTS,
+      list: { title: 'Setelah kata sandi diganti', items: [['Perangkat', 'Semua perangkat yang sedang masuk akan keluar. Masuk lagi dengan kata sandi baru.'], ['Hasil latihan', 'Riwayat dan nilaimu tetap tersimpan.']] },
+      note: 'Kalau kamu tidak memintanya, abaikan email ini. Kata sandimu tidak berubah.',
     });
   }
 
@@ -177,8 +184,13 @@ export class AuthService {
     this.mail.send({
       to: user.email,
       subject: 'Verifikasi email Jitu',
-      paragraphs: [`Halo ${user.name},`, 'Tinggal satu langkah lagi. Verifikasi emailmu supaya bisa mulai latihan. Tautan berlaku 60 menit dan hanya bisa dipakai sekali.', 'Kalau kamu tidak mendaftar di Jitu, abaikan email ini.'],
+      preview: 'Tinggal satu langkah lagi sebelum kamu mulai latihan.',
+      title: 'Verifikasi emailmu',
+      paragraphs: [`Halo ${user.name},`, 'Akunmu sudah dibuat. Tinggal satu langkah lagi: pastikan alamat email ini memang milikmu.'],
       action: { label: 'Verifikasi email', url: this.link('verifikasi', token) },
+      facts: LINK_FACTS,
+      list: { title: 'Yang bisa kamu pakai setelah ini', items: [['Tryout', 'Latihan SKD penuh atau per subtes, dengan waktu yang berjalan seperti saat ujian.'], ['Pembahasan', 'Alasan di balik jawaban tiap soal, lengkap dengan langkah pengerjaan untuk TIU.'], ['Materi', 'Ringkasan dan latihan per kategori untuk TWK, TIU, dan TKP.']] },
+      note: 'Kalau kamu tidak mendaftar di Jitu, abaikan email ini.',
     });
   }
 
@@ -186,8 +198,11 @@ export class AuthService {
     this.mail.send({
       to: email,
       subject: 'Kamu sudah punya akun Jitu',
-      paragraphs: ['Ada yang mencoba mendaftar memakai email ini, padahal akunnya sudah ada.', 'Kalau itu kamu, langsung masuk saja. Kalau lupa kata sandinya, pakai "Lupa kata sandi" di halaman masuk.', 'Kalau bukan kamu, abaikan email ini. Akunmu tidak berubah.'],
+      preview: 'Emailmu sudah terdaftar, jadi kamu tinggal masuk.',
+      title: 'Kamu sudah punya akun',
+      paragraphs: ['Ada yang mencoba mendaftar memakai email ini, padahal akunnya sudah ada.', 'Kalau itu kamu, langsung masuk saja. Kalau lupa kata sandinya, pilih "Lupa kata sandi" di halaman masuk.'],
       action: { label: 'Masuk ke Jitu', url: `${this.env.APP_ORIGIN}/masuk` },
+      note: 'Kalau bukan kamu, abaikan email ini. Akunmu tidak berubah.',
     });
   }
 }

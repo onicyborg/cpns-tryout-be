@@ -29,9 +29,13 @@ Buat environment `development` di kedua repo, lalu isi:
 
 ## Merilis
 
+Semua perubahan masuk ke `main`. Branch `development` hanya menerima merge dari `main`:
+
 ```bash
-git push origin main:development
+gh pr create --base development --head main --title "Rilis" --body ""
 ```
+
+Setelah PR itu di-merge, rilisnya berjalan.
 
 Rilis pertama menunggu image dari kedua repo. Setelah itu tiap repo bisa dirilis sendiri. Setiap rilis membuat cadangan database, menjalankan migrasi, lalu memeriksa web dan API. Kalau tidak sehat, image sebelumnya dihidupkan lagi. Databasenya tidak ikut dikembalikan, jadi migrasi harus tetap cocok dengan versi sebelumnya.
 
