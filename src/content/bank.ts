@@ -57,7 +57,7 @@ export type BankQuestion = {
     explanation: string;
     quickTip: string | null;
     trap?: string;
-    steps?: Steps;
+    steps?: ReturnType<typeof withImages>;
     source: { name: string; url: string | null; attribution: unknown; reference: unknown };
     license: string | null;
   };
@@ -69,6 +69,22 @@ export class BankError extends Error {
   constructor(readonly problems: string[]) {
     super(`${problems.length} masalah di bank soal:\n${problems.slice(0, 50).join('\n')}`);
   }
+}
+
+type Images = BankQuestion['revision']['images'];
+/** Mengganti asal gambar di sel tabel dengan hash gambar yang ikut diimpor. */
+function withImages(steps: Steps, images: Images, missing: () => void) {
+  if (steps.visual.type !== 'table') return steps;
+  const rows = steps.visual.rows.map((row) =>
+    row.map(({ image, ...cell }) => {
+      if (!image) return cell;
+      const { from, ...crop } = image;
+      const ref = from === 'soal' ? images.body[0] : images.options[from];
+      if (!ref) missing();
+      return { ...cell, image: { hash: ref?.hash ?? '', ...crop } };
+    }),
+  );
+  return { ...steps, visual: { ...steps.visual, rows } };
 }
 
 const IMAGE_TYPES: Record<string, string> = { '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png' };
@@ -190,17 +206,20 @@ export function readBank(dir: string, blueprint: Blueprint, { release = false } 
     if (release && explanation.length < SHORT) problems.push(`${code}: pembahasan belum lengkap`);
     if (release && q.subtes === 'TIU' && !solution) problems.push(`${code}: langkah animasi belum ada`);
 
+    const images = { body: (q.gambar_lokal ?? []).flatMap((f) => readImage(code, f) ?? []), options: optionImages };
+    const steps = solution && withImages(solution.steps, images, () => problems.push(`${code}: gambar di langkah tidak ada di soal`));
+
     // trap dan steps hanya ikut kalau ada, supaya hash soal yang tidak berubah tetap sama.
     const revision: BankQuestion['revision'] = {
       body: q.soal,
       options: q.opsi,
-      images: { body: (q.gambar_lokal ?? []).flatMap((f) => readImage(code, f) ?? []), options: optionImages },
+      images,
       answerKey: isTkp ? null : q.kunci,
       weights: isTkp ? (grade.bobot ?? null) : null,
       explanation,
       quickTip: extra?.cara_cepat ?? (q.trik?.trim() || null),
       ...(extra?.jebakan && { trap: extra.jebakan }),
-      ...(solution && { steps: solution.steps }),
+      ...(steps && { steps }),
       source: { name: q.sumber, url: q.url || null, attribution: q.atribusi ?? null, reference: q.referensi ?? null },
       license: q.lisensi || null,
     };

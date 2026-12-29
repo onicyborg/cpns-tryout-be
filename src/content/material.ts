@@ -9,6 +9,13 @@ const text = z.string().trim().min(1);
  * mulai dari 1, saat bagian itu muncul.
  */
 const at = z.int().min(1);
+/**
+ * Potongan gambar soal untuk satu sel tabel. `from` adalah gambar soal atau gambar opsi, `size` ukuran aslinya,
+ * dan `box` kotak yang ditampilkan (x, y, lebar, tinggi). Saat diimpor, `from` diganti `hash`.
+ */
+const cellImage = z
+  .strictObject({ from: z.enum(['soal', ...letter.options]), size: z.tuple([z.int().min(1), z.int().min(1)]), box: z.tuple([z.int().min(0), z.int().min(0), z.int().min(1), z.int().min(1)]) })
+  .refine(({ size: [w, h], box: [x, y, bw, bh] }) => x + bw <= w && y + bh <= h, 'potongan keluar dari gambar');
 const visual = z.discriminatedUnion('type', [
   /**
    * Deret dengan baris selisih atau operasi di bawahnya. `from` adalah indeks suku pertama yang dihubungkan;
@@ -27,7 +34,7 @@ const visual = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('table'),
     head: z.array(text),
-    rows: z.array(z.array(z.strictObject({ text, at, mark: at.optional() }))).min(1),
+    rows: z.array(z.array(z.strictObject({ text, at, mark: at.optional(), image: cellImage.optional() }))).min(1),
   }),
   /** Panah jika–maka. */
   z.strictObject({ type: z.literal('chain'), nodes: z.array(z.strictObject({ text, at })).min(2).max(5) }),

@@ -135,6 +135,15 @@ test('langkah, isi kategori, dan pembahasan tambahan diperiksa lalu ikut diimpor
     await expect(run()).rejects.toThrow('banyak jawaban tidak sama');
     save('langkah/TIU-1.json', { ...steps, visual: { ...steps.visual, terms: ['2', '4', '6', '?', '?'], answer: ['satu', 'tiga'] } });
     await expect(run()).rejects.toThrow('hasil langkah berbeda dari teks opsi');
+    const cell = (from: string, box = [0, 0, 5, 5]) => ({ ...steps, visual: { type: 'table', head: ['Gambar'], rows: [[{ text: '1', at: 1, image: { from, size: [10, 10], box } }]] } });
+    save('langkah/TIU-1.json', cell('soal', [6, 0, 5, 5]));
+    await expect(run()).rejects.toThrow('potongan keluar dari gambar');
+    save('langkah/TIU-1.json', cell('A'));
+    await expect(run()).rejects.toThrow('gambar di langkah tidak ada di soal');
+    save('langkah/TIU-1.json', cell('soal'));
+    await run();
+    const { images: used, steps: saved } = (await db.question.findUniqueOrThrow({ where: { code: 'TIU-1' }, include: { currentRevision: true } })).currentRevision as unknown as { images: { body: { hash: string }[] }; steps: unknown };
+    expect(saved).toMatchObject({ visual: { rows: [[{ image: { hash: used.body[0]!.hash, size: [10, 10], box: [0, 0, 5, 5] } }]] } });
     save('langkah/TIU-1.json', steps);
     save('isi_kategori/tiu-deret.json', content);
     save('pembahasan_tambahan.json', { 'TIU-1': { pembahasan: 'Lebih jelas', jebakan: 'Awas' } });
