@@ -11,6 +11,8 @@ import { settingsSchema, SettingsService, type Settings } from '../settings/sett
 import { InvitesService } from './invites.service.js';
 
 const PAGE = 20;
+/** Prisma meneruskan %, _, dan \ ke LIKE sebagai tanda khusus, padahal di sini teks biasa. */
+const containing = (q: string) => ({ contains: q.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' }) as const;
 const q = z.string().trim().max(100).default('');
 const usersSchema = z.object({ q, page });
 const userSchema = z.object({ disabled: z.boolean() });
@@ -35,7 +37,7 @@ export class AdminController {
 
   @Get('users')
   async users(@Query(new ZodPipe(usersSchema)) { q, page }: z.output<typeof usersSchema>) {
-    const contains = { contains: q, mode: 'insensitive' } as const;
+    const contains = containing(q);
     const where: Prisma.UserWhereInput = q ? { OR: [{ name: contains }, { email: contains }] } : {};
     const [total, rows] = await Promise.all([
       this.db.user.count({ where }),
@@ -72,7 +74,7 @@ export class AdminController {
 
   @Get('questions')
   async questions(@Query(new ZodPipe(questionsSchema)) { q, category, disabled, page }: z.output<typeof questionsSchema>) {
-    const contains = { contains: q, mode: 'insensitive' } as const;
+    const contains = containing(q);
     const where: Prisma.QuestionWhereInput = {
       eligible: true,
       ...(category && { category: { code: category } }),

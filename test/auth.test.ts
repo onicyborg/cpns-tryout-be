@@ -179,3 +179,18 @@ test('token dan kata sandi hanya disimpan sebagai hash', async () => {
   expect(session.refreshHash).toBe(hashToken(refresh));
   expect((await db.user.findFirstOrThrow()).passwordHash).toMatch(/^\$argon2id\$/);
 });
+
+test('setelah lima kali gagal, atur ulang kata sandi langsung membuka kuncinya', async () => {
+  await join();
+  for (let i = 0; i < 5; i++) await post('/auth/login', { ...rani, password: 'salah-sekali' }).expect(401);
+  await post('/auth/login', rani).expect(429);
+  await post('/auth/forgot-password', { email: rani.email }).expect(202);
+  await post('/auth/reset-password', { token: await lastToken(), password: 'kata-sandi-baru' }).expect(204);
+  await login('kata-sandi-baru');
+});
+
+test('nama tanpa huruf dan karakter nol dijawab 400', async () => {
+  for (const name of ['\u200b\u200b', 'a\nb', 'a\u0000b', '...']) expect(Object.keys((await post('/auth/register', { ...rani, name }).expect(400)).body.error.fields)).toEqual(['name']);
+  await post('/auth/register', { ...rani, inviteCode: 'TEMAN\u0000' }).expect(400);
+  await post('/auth/register', { ...rani, name: "Ni Luh D'Ayu 2" }).expect(202);
+});

@@ -15,6 +15,8 @@ export const REFRESH_DAYS = 30;
 const GRACE_MS = 10_000;
 const refreshExpiry = () => new Date(Date.now() + REFRESH_DAYS * 24 * HOUR * 1000);
 
+const loginKey = (email: string) => `login:email:${hashToken(email)}`;
+
 export type Tokens = { access: string; refresh: string };
 type Db = Prisma.TransactionClient;
 
@@ -68,7 +70,7 @@ export class AuthService {
 
   async login(email: string, password: string, ip: string): Promise<Tokens> {
     const limits: Limit[] = [
-      { key: `login:email:${hashToken(email)}`, max: 5, seconds: 900 },
+      { key: loginKey(email), max: 5, seconds: 900 },
       { key: `login:ip:${ip}`, max: 30, seconds: 900 },
     ];
     await this.limits.hit(...limits);
@@ -128,13 +130,16 @@ export class AuthService {
 
   async resetPassword(token: string, password: string) {
     const passwordHash = await hashPassword(password);
-    await this.db.$transaction(async (tx) => {
+    const email = await this.db.$transaction(async (tx) => {
       const userId = await this.useToken(tx, token, 'RESET');
-      await tx.user.update({ where: { id: userId }, data: { passwordHash } });
+      const user = await tx.user.update({ where: { id: userId }, data: { passwordHash } });
       // Tautan ini sampai lewat emailnya, jadi sekaligus membuktikan email itu miliknya.
       await tx.user.updateMany({ where: { id: userId, emailVerifiedAt: null }, data: { emailVerifiedAt: new Date() } });
       await tx.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      return user.email;
     });
+    // Orang yang terkunci karena lupa kata sandi harus bisa langsung masuk dengan yang baru.
+    await this.limits.clear(loginKey(email));
   }
 
   async changePassword(user: AuthUser, currentPassword: string, newPassword: string) {

@@ -11,7 +11,7 @@ const startSchema = z.object({ mode });
 const practiceSchema = z.object({ category: z.string().max(60) });
 const answerSchema = z.object({ answer: z.enum(['A', 'B', 'C', 'D', 'E']) });
 const historySchema = z.object({ kind: z.enum(['TRYOUT', 'PRACTICE']).default('TRYOUT'), mode: mode.optional(), page });
-const position = new ZodPipe(z.coerce.number().int().min(1).max(500));
+const position = new ZodPipe(z.coerce.number().int().min(1).max(999));
 const answer = new ZodPipe(answerSchema);
 
 @Controller('tryouts')
