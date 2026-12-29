@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 file=$(ls -t cadangan/jitu-*.dump | head -1)
-db() { docker compose exec -T db "$@"; }
+db() { ./compose.sh exec -T db "$@"; }
 db dropdb -U jitu --if-exists jitu_uji_cadangan
 db createdb -U jitu jitu_uji_cadangan
 trap 'db dropdb -U jitu --if-exists jitu_uji_cadangan' EXIT

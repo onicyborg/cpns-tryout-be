@@ -22,7 +22,7 @@ API berjalan di http://localhost:4000/api/v1. Pemeriksaan kesehatan: `/health` d
 | `pnpm admin:create <email>` | Membuat admin, atau menjadikan akun yang ada sebagai admin |
 | `pnpm user:delete <email>` | Menghapus akun beserta riwayatnya, atas permintaan pemiliknya |
 
-Pemasangan di VPS: [deploy/PANDUAN.md](deploy/PANDUAN.md).
+Rilis ke VPS lewat branch `development`: [deploy/VPS.md](deploy/VPS.md).
 
 Tanpa `RESEND_API_KEY`, email ditulis ke `storage/mail` sebagai berkas HTML dan tidak dikirim. Buka berkas terbaru di browser, lalu klik tombolnya.
 

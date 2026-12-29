@@ -8,6 +8,6 @@ src/generated
 !.env.example
 !.env.test
 
-deploy/.env
-deploy/.versi
+deploy/*.env*
+!deploy/vps.env.example
 deploy/cadangan
