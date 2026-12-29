@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 umask 077
 mkdir -p cadangan
 file="cadangan/jitu-$(date -u +%Y%m%d-%H%M%S).dump"
-./compose.sh exec -T db pg_dump -U jitu -Fc jitu > "$file.sementara"
+./compose.sh run --rm -T pg sh -c 'pg_dump -Fc "$DATABASE_URL"' < /dev/null > "$file.sementara"
 mv "$file.sementara" "$file"
 find cadangan -name 'jitu-*.dump*' -mtime +14 -delete
 echo "$file"

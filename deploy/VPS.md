@@ -14,6 +14,8 @@ Caranya sama dengan ScamTracker. Setiap PR dan push ke `main` hanya diperiksa. P
    Kunci itu hanya bisa mengirim rilis, tidak bisa membuka terminal.
 4. Salin `nginx.conf` ke `/etc/nginx/sites-available/jitu`, aktifkan, jalankan `nginx -t`, lalu reload. Sesuaikan `listen` dan `set_real_ip_from` kalau VPS-nya tidak di belakang proxy penyedia.
 
+PostgreSQL memakai yang sudah ada di VPS, lewat jaringan Docker `scamtracker-db` dengan nama `scamtracker-postgres`. Database `jitu` dibuat otomatis oleh migrasi pertama, terpisah dari database ScamTracker.
+
 ## Menyiapkan GitHub, sekali saja
 
 Buat environment `development` di kedua repo, lalu isi:

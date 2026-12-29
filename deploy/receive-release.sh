@@ -55,8 +55,7 @@ compose() {
 }
 next() { compose "$runtime_file" release.next "$@"; }
 release() {
-  next pull --quiet db &&
-    next up -d --wait --wait-timeout 120 db &&
+  next --profile alat pull --quiet pg &&
     { [[ ! -s release.env ]] || ./backup.sh; } &&
     next run --rm migrate &&
     next up -d --pull never --wait --wait-timeout 240 &&

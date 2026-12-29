@@ -7,34 +7,26 @@ x-aman: &aman
   restart: unless-stopped
 
 services:
-  db:
-    image: postgres:18
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: jitu
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?isi DB_PASSWORD di VPS_ENV}
-      POSTGRES_DB: jitu
-    volumes: [db:/var/lib/postgresql]
-    healthcheck:
-      test: [CMD-SHELL, pg_isready -U jitu -d jitu]
-      interval: 5s
-      timeout: 3s
-      retries: 12
-
   migrate:
     image: ${MIGRATE_IMAGE:?referensi image migrasi belum ada}
     profiles: [alat]
-    environment:
-      DATABASE_URL: postgresql://jitu:${DB_PASSWORD}@db:5432/jitu
-    depends_on:
-      db: { condition: service_healthy }
+    environment: &database
+      DATABASE_URL: ${DATABASE_URL:?isi DATABASE_URL di VPS_ENV}
+    networks: [database]
+
+  # Alat pg_dump dan psql untuk backup.sh dan uji-cadangan.sh. Databasenya sendiri sudah ada di VPS.
+  pg:
+    image: postgres:18
+    profiles: [alat]
+    environment: *database
+    networks: [database]
 
   # Tidak punya `ports`: hanya bisa dicapai oleh web, karena x-real-ip dipercaya begitu saja.
   api:
     <<: *aman
     image: ${API_IMAGE:?referensi image API belum ada}
     environment:
-      DATABASE_URL: postgresql://jitu:${DB_PASSWORD}@db:5432/jitu
+      <<: *database
       APP_ORIGIN: ${APP_ORIGIN:?isi APP_ORIGIN di VPS_ENV}
       JWT_SECRET: ${JWT_SECRET:?isi JWT_SECRET di VPS_ENV}
       RESEND_API_KEY: ${RESEND_API_KEY:?isi RESEND_API_KEY di VPS_ENV}
@@ -43,8 +35,7 @@ services:
     volumes:
       - images:/data/images
       - /opt/jitu/cpns-bank:/bank:ro
-    depends_on:
-      db: { condition: service_healthy }
+    networks: [default, database]
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:4000/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 10s
@@ -67,5 +58,10 @@ services:
       retries: 6
 
 volumes:
-  db:
   images:
+
+# Jaringan PostgreSQL VPS, dipakai bersama ScamTracker. Web tidak ikut masuk ke sini.
+networks:
+  database:
+    external: true
+    name: scamtracker-db
