@@ -131,6 +131,10 @@ test('langkah, isi kategori, dan pembahasan tambahan diperiksa lalu ikut diimpor
     await expect(run()).rejects.toThrow('hitungan salah: 2+2=5');
     save('langkah/TIU-1.json', { ...steps, answer: 'C' });
     await expect(run()).rejects.toThrow('berbeda dari kunci');
+    save('langkah/TIU-1.json', { ...steps, visual: { ...steps.visual, answer: ['dua', 'tiga'] } });
+    await expect(run()).rejects.toThrow('banyak jawaban tidak sama');
+    save('langkah/TIU-1.json', { ...steps, visual: { ...steps.visual, terms: ['2', '4', '6', '?', '?'], answer: ['satu', 'tiga'] } });
+    await expect(run()).rejects.toThrow('hasil langkah berbeda dari teks opsi');
     save('langkah/TIU-1.json', steps);
     save('isi_kategori/tiu-deret.json', content);
     save('pembahasan_tambahan.json', { 'TIU-1': { pembahasan: 'Lebih jelas', jebakan: 'Awas' } });

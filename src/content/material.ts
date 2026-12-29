@@ -10,13 +10,17 @@ const text = z.string().trim().min(1);
  */
 const at = z.int().min(1);
 const visual = z.discriminatedUnion('type', [
-  /** Deret dengan baris selisih atau operasi di bawahnya. `from` adalah indeks suku pertama yang dihubungkan; setengah berarti di antara dua suku. */
+  /**
+   * Deret dengan baris selisih atau operasi di bawahnya. `from` adalah indeks suku pertama yang dihubungkan;
+   * setengah berarti di antara dua suku, jadi label pas di bawah satu suku. Jarak antarlabel `every` suku, bawaannya sama dengan `span`.
+   * Kalau yang ditanya lebih dari satu, `answer` berisi satu nilai untuk tiap `?` di `terms`.
+   */
   z.strictObject({
     type: z.literal('sequence'),
-    terms: z.array(text).min(3).max(12),
-    answer: text,
+    terms: z.array(text).min(3).max(16),
+    answer: z.union([text, z.array(text).min(2).max(4)]),
     answerAt: at,
-    rows: z.array(z.strictObject({ from: z.number().min(0).multipleOf(0.5), span: z.int().min(1).max(4).default(1), labels: z.array(z.strictObject({ text, at })).min(1) })).max(3),
+    rows: z.array(z.strictObject({ from: z.number().min(-0.5).multipleOf(0.5), span: z.int().min(1).max(4).default(1), every: z.int().min(1).max(4).optional(), labels: z.array(z.strictObject({ text, at })).min(1) })).max(5),
   }),
   /** Hitungan yang muncul baris demi baris. */
   z.strictObject({ type: z.literal('lines'), lines: z.array(z.strictObject({ text, note: text.optional(), at })).min(1).max(8) }),
@@ -46,6 +50,7 @@ const stepList = z
     for (const step of steps) for (const line of step.check ?? []) if (!checkArithmetic(line)) ctx.addIssue(`hitungan salah: ${line}`);
     const late = JSON.stringify(visual).match(/"(?:at|answerAt|mark)":(\d+)/g)?.some((m) => Number(m.split(':')[1]) > steps.length);
     if (late) ctx.addIssue('gambar menunggu langkah yang tidak ada');
+    if (visual.type === 'sequence' && Array.isArray(visual.answer) && visual.terms.filter((t) => t === '?').length !== visual.answer.length) ctx.addIssue('banyak jawaban tidak sama dengan banyak tanda tanya');
   });
 export type Steps = z.output<typeof stepList>;
 

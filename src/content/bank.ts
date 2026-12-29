@@ -182,7 +182,10 @@ export function readBank(dir: string, blueprint: Blueprint, { release = false } 
     if (solution?.steps.visual.type === 'sequence') {
       const { terms, answer } = solution.steps.visual;
       if (!terms.every((t) => t === '?' || q.soal.includes(t))) problems.push(`${code}: suku deret di langkah tidak ada di soal`);
-      if (!q.opsi[solution.answer].includes(answer)) problems.push(`${code}: hasil langkah berbeda dari teks opsi`);
+      // Yang ditanya bisa angka kedua sesudahnya; saat itu opsi hanya memuat jawaban terakhir.
+      const option = q.opsi[solution.answer];
+      const answers = [answer].flat();
+      if (!answers.every((a) => option.includes(a)) && option.trim() !== answers.at(-1)) problems.push(`${code}: hasil langkah berbeda dari teks opsi`);
     }
     if (release && explanation.length < SHORT) problems.push(`${code}: pembahasan belum lengkap`);
     if (release && q.subtes === 'TIU' && !solution) problems.push(`${code}: langkah animasi belum ada`);
