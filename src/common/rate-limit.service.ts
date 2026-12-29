@@ -27,8 +27,8 @@ export class RateLimitService {
   }
 
   /** Menghapus hitungan, misalnya setelah kata sandi diatur ulang lewat email. */
-  async clear(key: string) {
-    await this.db.rateLimit.deleteMany({ where: { key } });
+  async clearPrefix(prefix: string) {
+    await this.db.rateLimit.deleteMany({ where: { key: { startsWith: prefix } } });
   }
 }
 

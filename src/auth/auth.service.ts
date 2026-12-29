@@ -16,6 +16,11 @@ const GRACE_MS = 10_000;
 const refreshExpiry = () => new Date(Date.now() + REFRESH_DAYS * 24 * HOUR * 1000);
 
 const loginKey = (email: string) => `login:email:${hashToken(email)}`;
+/** Pemilik email yang belum terbukti bisa saja bukan pendaftarnya, jadi nama buatan pendaftar tidak ikut dikirim. */
+const greeting = (user: User) => (user.emailVerifiedAt ? `Halo ${user.name},` : 'Halo,');
+
+const liveToken = (token: string, kind: EmailTokenKind) => ({ tokenHash: hashToken(token), kind, usedAt: null, expiresAt: { gt: new Date() }, user: { disabledAt: null } });
+const tokenExpired = () => new AppError(400, 'TOKEN_EXPIRED', 'Tautan ini sudah kedaluwarsa atau sudah dipakai.');
 
 export type Tokens = { access: string; refresh: string };
 type Db = Prisma.TransactionClient;
@@ -55,10 +60,12 @@ export class AuthService {
     }
   }
 
-  async resendVerification(email: string) {
-    await this.limitEmail('verify', email);
-    const user = await this.db.user.findFirst({ where: { email, emailVerifiedAt: null, disabledAt: null } });
-    if (user) this.sendVerification(user, await this.issueToken(this.db, user.id, 'VERIFY'));
+  async resendVerification(email: string, ip: string) {
+    await this.limitEmail('verify', email, ip);
+    this.mail.defer('Kirim ulang verifikasi', async () => {
+      const user = await this.db.user.findFirst({ where: { email, emailVerifiedAt: null, disabledAt: null } });
+      if (user) this.sendVerification(user, await this.issueToken(this.db, user.id, 'VERIFY'));
+    });
   }
 
   async verifyEmail(token: string) {
@@ -70,7 +77,9 @@ export class AuthService {
 
   async login(email: string, password: string, ip: string): Promise<Tokens> {
     const limits: Limit[] = [
-      { key: loginKey(email), max: 5, seconds: 900 },
+      // Batas ketat per alamat, supaya orang lain tidak bisa mengunci akun hanya dengan tahu emailnya.
+      { key: `${loginKey(email)}:${ip}`, max: 5, seconds: 900 },
+      { key: loginKey(email), max: 20, seconds: 900 },
       { key: `login:ip:${ip}`, max: 30, seconds: 900 },
     ];
     await this.limits.hit(...limits);
@@ -110,25 +119,29 @@ export class AuthService {
     await this.db.session.updateMany({ where: { OR: [{ refreshHash: hash }, { previousHash: hash }], revokedAt: null }, data: { revokedAt: new Date() } });
   }
 
-  async forgotPassword(email: string) {
-    await this.limitEmail('reset', email);
-    const user = await this.db.user.findFirst({ where: { email, disabledAt: null } });
-    if (!user) return;
-    const token = await this.issueToken(this.db, user.id, 'RESET');
-    this.mail.send({
-      to: user.email,
-      subject: 'Atur ulang kata sandi Jitu',
-      preview: 'Buat kata sandi baru lewat tautan yang berlaku 60 menit.',
-      title: 'Buat kata sandi baru',
-      paragraphs: [`Halo ${user.name},`, 'Ada permintaan untuk mengganti kata sandi akunmu. Tekan tombol di bawah untuk membuat yang baru.'],
-      action: { label: 'Buat kata sandi baru', url: this.link('kata-sandi-baru', token) },
-      facts: LINK_FACTS,
-      list: { title: 'Setelah kata sandi diganti', items: [['Perangkat', 'Semua perangkat yang sedang masuk akan keluar. Masuk lagi dengan kata sandi baru.'], ['Hasil latihan', 'Riwayat dan nilaimu tetap tersimpan.']] },
-      note: 'Kalau kamu tidak memintanya, abaikan email ini. Kata sandimu tidak berubah.',
+  async forgotPassword(email: string, ip: string) {
+    await this.limitEmail('reset', email, ip);
+    this.mail.defer('Atur ulang kata sandi', async () => {
+      const user = await this.db.user.findFirst({ where: { email, disabledAt: null } });
+      if (!user) return;
+      const token = await this.issueToken(this.db, user.id, 'RESET');
+      this.mail.send({
+        to: user.email,
+        subject: 'Atur ulang kata sandi Jitu',
+        preview: 'Buat kata sandi baru lewat tautan yang berlaku 60 menit.',
+        title: 'Buat kata sandi baru',
+        paragraphs: [greeting(user), 'Ada permintaan untuk mengganti kata sandi akunmu. Tekan tombol di bawah untuk membuat yang baru.'],
+        action: { label: 'Buat kata sandi baru', url: this.link('kata-sandi-baru', token) },
+        facts: LINK_FACTS,
+        list: { title: 'Setelah kata sandi diganti', items: [['Perangkat', 'Semua perangkat yang sedang masuk akan keluar. Masuk lagi dengan kata sandi baru.'], ['Hasil latihan', 'Riwayat dan nilaimu tetap tersimpan.']] },
+        note: 'Kalau kamu tidak memintanya, abaikan email ini. Kata sandimu tidak berubah.',
+      });
     });
   }
 
   async resetPassword(token: string, password: string) {
+    // Diperiksa sebelum hashing yang berat, supaya token asal tidak bisa menghabiskan CPU server.
+    if (!(await this.db.emailToken.findFirst({ where: liveToken(token, 'RESET'), select: { id: true } }))) throw tokenExpired();
     const passwordHash = await hashPassword(password);
     const email = await this.db.$transaction(async (tx) => {
       const userId = await this.useToken(tx, token, 'RESET');
@@ -139,7 +152,7 @@ export class AuthService {
       return user.email;
     });
     // Orang yang terkunci karena lupa kata sandi harus bisa langsung masuk dengan yang baru.
-    await this.limits.clear(loginKey(email));
+    await this.limits.clearPrefix(loginKey(email));
   }
 
   async changePassword(user: AuthUser, currentPassword: string, newPassword: string) {
@@ -170,19 +183,18 @@ export class AuthService {
   }
 
   private async useToken(tx: Db, token: string, kind: EmailTokenKind) {
-    const where = { tokenHash: hashToken(token), kind };
-    const { count } = await tx.emailToken.updateMany({ where: { ...where, usedAt: null, expiresAt: { gt: new Date() }, user: { disabledAt: null } }, data: { usedAt: new Date() } });
-    if (!count) throw new AppError(400, 'TOKEN_EXPIRED', 'Tautan ini sudah kedaluwarsa atau sudah dipakai.');
-    return (await tx.emailToken.findFirstOrThrow({ where, select: { userId: true } })).userId;
+    const { count } = await tx.emailToken.updateMany({ where: liveToken(token, kind), data: { usedAt: new Date() } });
+    if (!count) throw tokenExpired();
+    return (await tx.emailToken.findFirstOrThrow({ where: { tokenHash: hashToken(token), kind }, select: { userId: true } })).userId;
   }
 
   private accessToken(user: Pick<User, 'id' | 'role'>, sid: string) {
     return this.jwt.signAsync({ sub: user.id, role: user.role, sid });
   }
 
-  private limitEmail(kind: string, email: string) {
+  private limitEmail(kind: string, email: string, ip: string) {
     const key = `${kind}:${hashToken(email)}`;
-    return this.limits.hit({ key: `${key}:1m`, max: 1, seconds: 60 }, { key: `${key}:1h`, max: 5, seconds: HOUR });
+    return this.limits.hit({ key: `email:ip:${ip}`, max: 20, seconds: HOUR }, { key: `${key}:1m`, max: 1, seconds: 60 }, { key: `${key}:1h`, max: 5, seconds: HOUR });
   }
 
   private sendVerification(user: User, token: string) {
@@ -191,7 +203,7 @@ export class AuthService {
       subject: 'Verifikasi email Jitu',
       preview: 'Tinggal satu langkah lagi sebelum kamu mulai latihan.',
       title: 'Verifikasi emailmu',
-      paragraphs: [`Halo ${user.name},`, 'Akunmu sudah dibuat. Tinggal satu langkah lagi: pastikan alamat email ini memang milikmu.'],
+      paragraphs: [greeting(user), 'Akunmu sudah dibuat. Tinggal satu langkah lagi: pastikan alamat email ini memang milikmu.'],
       action: { label: 'Verifikasi email', url: this.link('verifikasi', token) },
       facts: LINK_FACTS,
       list: { title: 'Yang bisa kamu pakai setelah ini', items: [['Tryout', 'Latihan SKD penuh atau per subtes, dengan waktu yang berjalan seperti saat ujian.'], ['Pembahasan', 'Alasan di balik jawaban tiap soal, lengkap dengan langkah pengerjaan untuk TIU.'], ['Materi', 'Ringkasan dan latihan per kategori untuk TWK, TIU, dan TKP.']] },

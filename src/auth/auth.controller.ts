@@ -33,8 +33,8 @@ export class AuthController {
 
   @Post('resend-verification')
   @HttpCode(202)
-  resend(@Body(new ZodPipe(s.emailSchema)) body: z.output<typeof s.emailSchema>) {
-    return this.auth.resendVerification(body.email);
+  resend(@Body(new ZodPipe(s.emailSchema)) body: z.output<typeof s.emailSchema>, @ClientIp() ip: string) {
+    return this.auth.resendVerification(body.email, ip);
   }
 
   @Post('login')
@@ -65,8 +65,8 @@ export class AuthController {
 
   @Post('forgot-password')
   @HttpCode(202)
-  forgot(@Body(new ZodPipe(s.emailSchema)) body: z.output<typeof s.emailSchema>) {
-    return this.auth.forgotPassword(body.email);
+  forgot(@Body(new ZodPipe(s.emailSchema)) body: z.output<typeof s.emailSchema>, @ClientIp() ip: string) {
+    return this.auth.forgotPassword(body.email, ip);
   }
 
   @Post('reset-password')
