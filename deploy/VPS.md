@@ -29,9 +29,13 @@ Buat environment `development` di kedua repo, lalu isi:
 
 ## Merilis
 
+Semua perubahan masuk ke `main`. Branch `development` hanya menerima merge dari `main`:
+
 ```bash
-git push origin main:development
+gh pr create --base development --head main --title "Rilis" --body ""
 ```
+
+Setelah PR itu di-merge, rilisnya berjalan.
 
 Rilis pertama menunggu image dari kedua repo. Setelah itu tiap repo bisa dirilis sendiri. Setiap rilis membuat cadangan database, menjalankan migrasi, lalu memeriksa web dan API. Kalau tidak sehat, image sebelumnya dihidupkan lagi. Databasenya tidak ikut dikembalikan, jadi migrasi harus tetap cocok dengan versi sebelumnya.
 
@@ -44,7 +48,7 @@ cd /opt/jitu
 ./compose.sh exec api node dist/cli.js admin:create email@kamu
 ```
 
-Setelah isi bank soal berubah, salin ulang `cpns-bank` dan ulangi `content:import`. Kalau isi folder `deploy` berubah, salin ulang juga ke `/opt/jitu`, karena rilis tidak memperbaruinya.
+Setelah impor berhasil, kosongkan isi `/opt/jitu/cpns-bank`. Web hanya memakai database dan volume gambar. Setelah isi bank soal berubah, salin ulang isinya, ulangi `content:import`, lalu kosongkan lagi. Kalau isi folder `deploy` berubah, salin ulang juga ke `/opt/jitu`, karena rilis tidak memperbaruinya.
 
 ## Cadangan
 
