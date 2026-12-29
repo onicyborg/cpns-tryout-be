@@ -55,7 +55,10 @@ test('soal yang dimatikan dan soal tanpa lisensi terbuka tidak keluar lagi', asy
   expect((await admin.send('get', '/admin/settings').expect(200)).body).toEqual({ openLicenseOnly: true, total: 210, openLicense: 105 });
   await admin.send('post', '/practices', { category: 'tiu-deret' }).expect(409);
   await admin.send('patch', '/admin/settings', { openLicenseOnly: false }).expect(200);
-  await admin.send('post', '/practices', { category: 'tiu-deret' }).expect(201);
+  const { id } = (await admin.send('post', '/practices', { category: 'tiu-deret' }).expect(201)).body;
+  // Latihan yang sudah berjalan tetap bisa dilanjutkan walaupun soalnya tidak cukup lagi untuk yang baru.
+  await admin.send('patch', '/admin/settings', { openLicenseOnly: true }).expect(200);
+  expect((await admin.send('post', '/practices', { category: 'tiu-deret' }).expect(201)).body.id).toBe(id);
 });
 
 test('gambar butuh masuk, jenisnya dikenali dari isinya, dan nama lain ditolak', async () => {
@@ -72,4 +75,16 @@ test('gambar butuh masuk, jenisnya dikenali dari isinya, dan nama lain ditolak',
   await rani.send('get', `/images/${png}`).expect(200).expect('Content-Type', 'image/png');
   await rani.send('get', `/images/${'c'.repeat(64)}`).expect(404);
   await rani.send('get', '/images/..%2F..%2F.env').expect(404);
+});
+
+test('tanda %, _, dan garis miring terbalik dicari apa adanya', async () => {
+  const admin = await signIn(app, 'admin', 'ADMIN');
+  await signIn(app, 'siti_a');
+  const total = async (path: string, q: string) => (await admin.send('get', `/admin/${path}?q=${encodeURIComponent(q)}`).expect(200)).body.total as number;
+  expect([await total('users', '%'), await total('users', '_'), await total('questions', '%')]).toEqual([0, 1, 0]);
+  const { currentRevisionId } = await db.question.findFirstOrThrow();
+  await db.questionRevision.update({ where: { id: currentRevisionId! }, data: { body: 'Nilai $\\frac{1}{2}$' } });
+  expect(await total('questions', '\\frac')).toBe(1);
+  await admin.send('get', '/admin/users?q=%00').expect(400);
+  await admin.send('get', '/categories/%00').expect(404);
 });

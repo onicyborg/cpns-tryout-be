@@ -25,6 +25,11 @@ export class RateLimitService {
       await this.db.rateLimit.updateMany({ where: { key: limit.key, windowStart: windowStart(limit), count: { gt: 0 } }, data: { count: { decrement: 1 } } });
     }
   }
+
+  /** Menghapus hitungan, misalnya setelah kata sandi diatur ulang lewat email. */
+  async clear(key: string) {
+    await this.db.rateLimit.deleteMany({ where: { key } });
+  }
 }
 
 const windowStart = ({ seconds }: Limit) => new Date(Math.floor(Date.now() / 1000 / seconds) * seconds * 1000);

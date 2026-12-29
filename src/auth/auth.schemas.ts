@@ -4,7 +4,7 @@ const email = z.string('Isi emailmu.').trim().toLowerCase().max(254, 'Email terl
 const newPassword = z.string('Isi kata sandi.').min(8, 'Minimal 8 karakter.').max(128, 'Maksimal 128 karakter.');
 const anyPassword = z.string('Isi kata sandi.').min(1, 'Isi kata sandi.').max(128, 'Maksimal 128 karakter.');
 const token = z.string().min(1).max(200);
-export const nameSchema = z.string('Isi namamu.').trim().min(1, 'Isi namamu.').max(80, 'Maksimal 80 karakter.');
+export const nameSchema = z.string('Isi namamu.').trim().min(1, 'Isi namamu.').max(80, 'Maksimal 80 karakter.').regex(/^\P{Cc}*[\p{L}\p{N}]\P{Cc}*$/u, 'Tulis nama dengan huruf atau angka.');
 
 export const registerSchema = z.object({
   name: nameSchema,

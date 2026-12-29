@@ -19,6 +19,7 @@ export class CategoriesController {
 
   @Get(':code')
   async get(@CurrentUser() user: AuthUser, @Param('code') code: string) {
+    if (!/^[a-z0-9-]+$/.test(code)) throw notFound();
     const category = await this.db.category.findUnique({ where: { code }, select: { id: true, code: true, name: true, subtest: true, content: true } });
     if (!category) throw notFound();
     const { id, ...rest } = category;
