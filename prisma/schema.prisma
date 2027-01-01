@@ -181,6 +181,8 @@ model Question {
   categoryId        String    @map("category_id") @db.Uuid
   subcategoryId     String?   @map("subcategory_id") @db.Uuid
   currentRevisionId String?   @unique @map("current_revision_id") @db.Uuid
+  /// ID topik di Category.content.topics.
+  topic             String?
   eligible          Boolean   @default(false)
   openLicense       Boolean   @default(false) @map("open_license")
   disabledAt        DateTime? @map("disabled_at") @db.Timestamptz(3)

@@ -45,6 +45,8 @@ export type BankQuestion = {
   code: string;
   category: string;
   subcategory: string | null;
+  /** ID topik materi di isi kategorinya. */
+  topic: string | null;
   openLicense: boolean;
   /** Berubah kalau isi soal berubah; menentukan perlu tidaknya revisi baru. */
   hash: string;
@@ -108,6 +110,7 @@ export function readBank(dir: string, blueprint: Blueprint, { release = false } 
     problems.push(...parsed.error.issues.map((i) => `${name}: ${i.path.join('.')} ${i.message}`));
     return null;
   };
+  const topics = optional('topik.json', z.record(z.string(), z.string())) ?? {};
   const extras = optional('pembahasan_tambahan.json', extraExplanations) ?? {};
   const solutions = new Map(
     (existsSync(join(dir, 'langkah')) ? readdirSync(join(dir, 'langkah')) : [])
@@ -181,6 +184,10 @@ export function readBank(dir: string, blueprint: Blueprint, { release = false } 
     const subcategory = place.submateri ?? null;
     if (subcategory && !category.subcategories.some((s) => s.code === subcategory)) problems.push(`${code}: submateri ${subcategory} tidak dikenal`);
 
+    const topic = topics[code] ?? null;
+    if (topic && !category.content?.topics?.some((t) => t.id === topic)) problems.push(`${code}: topik ${topic} tidak ada di materi ${category.code}`);
+    if (release && !topic) problems.push(`${code}: topik materi belum ada`);
+
     const isTkp = q.subtes === 'TKP';
     if (isTkp && !grade.bobot) problems.push(`${code}: bobot TKP tidak ada`);
     if (isTkp && grade.bobot && grade.bobot[q.kunci] !== 5) problems.push(`${code}: kunci bukan opsi bernilai 5`);
@@ -227,6 +234,7 @@ export function readBank(dir: string, blueprint: Blueprint, { release = false } 
       code,
       category: category.code,
       subcategory,
+      topic,
       openLicense: !grade.masalah.includes('tanpa_lisensi_terbuka'),
       hash: sha256(JSON.stringify(revision)),
       revision,

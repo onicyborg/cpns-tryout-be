@@ -54,13 +54,14 @@ export async function importBank(db: PrismaClient, blueprint: Blueprint, bank: B
       const existing = new Map(
         (
           await tx.question.findMany({
-            select: { id: true, code: true, categoryId: true, subcategoryId: true, eligible: true, openLicense: true, currentRevision: { select: { hash: true } } },
+            select: { id: true, code: true, categoryId: true, subcategoryId: true, topic: true, eligible: true, openLicense: true, currentRevision: { select: { hash: true } } },
           })
         ).map((q) => [q.code, q]),
       );
       const place = (q: Bank['questions'][number]) => ({
         categoryId: categoryIds.get(q.category)!,
         subcategoryId: q.subcategory ? subcategoryIds.get(`${q.category}/${q.subcategory}`)! : null,
+        topic: q.topic,
         openLicense: q.openLicense,
         eligible: true,
       });
