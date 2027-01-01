@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, expect, test } from 'vitest';
+import { CATEGORY, toReview } from '../src/attempts/review.js';
 import { loadEnv } from '../src/config/env.js';
 import { BankError, readBank } from '../src/content/bank.js';
 import { parseBlueprint, readBlueprint } from '../src/content/blueprint.js';
@@ -155,6 +156,33 @@ test('langkah, isi kategori, dan pembahasan tambahan diperiksa lalu ikut diimpor
     expect(() => readBank(root, blueprint, { release: true })).toThrow('TIU-1: pembahasan belum lengkap');
   } finally {
     for (const name of ['langkah', 'isi_kategori', 'pembahasan_tambahan.json']) rmSync(join(root, name), { recursive: true, force: true });
+  }
+});
+
+test('tiap soal menunjuk topik materinya, dan topik yang tidak dikenal ditolak', async () => {
+  const topic = (id: string) => ({ id, group: 'Dasar', title: `Judul ${id}`, body: 'isi', tip: 'cepat' });
+  const content = { summary: 's', tips: [{ when: 'a', do: 'b' }, { when: 'c', do: 'd' }], examples: [{ body: 'x', explanation: 'y' }], explanation: 'z', traps: ['t'], topics: [topic('tambah'), topic('kali')] };
+  mkdirSync(join(root, 'isi_kategori'), { recursive: true });
+  const save = (name: string, value: unknown) => writeFileSync(join(root, name), JSON.stringify(value));
+  const review = async () => {
+    const row = await db.question.findUniqueOrThrow({ where: { code: 'TIU-1' }, include: { category: CATEGORY, currentRevision: true } });
+    return toReview(row, row.currentRevision!);
+  };
+  try {
+    await run();
+    expect((await review()).topic).toBeNull();
+    save('isi_kategori/tiu-deret.json', content);
+    save('topik.json', { 'TIU-1': 'tambah' });
+    expect(await run()).toMatchObject({ revised: 0, moved: 1 });
+    expect((await review()).topic).toEqual(topic('tambah'));
+    expect(await review()).not.toHaveProperty('material');
+    expect(() => readBank(root, blueprint, { release: true })).toThrow('TKP-1: topik materi belum ada');
+    save('topik.json', { 'TIU-1': 'bagi' });
+    await expect(run()).rejects.toThrow('TIU-1: topik bagi tidak ada di materi tiu-deret');
+    save('isi_kategori/tiu-deret.json', { ...content, topics: [topic('kali'), topic('kali')] });
+    await expect(run()).rejects.toThrow('id topik ganda');
+  } finally {
+    for (const name of ['isi_kategori', 'topik.json']) rmSync(join(root, name), { recursive: true, force: true });
   }
 });
 

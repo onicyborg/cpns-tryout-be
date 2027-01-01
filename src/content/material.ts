@@ -89,6 +89,11 @@ export const categoryContent = z
       .min(1),
     explanation: text,
     traps: z.array(text).min(1),
+    /** Materi per pokok bahasan. Tiap soal menunjuk satu topik lewat topik.json. */
+    topics: z
+      .array(z.strictObject({ id: z.string().regex(/^[a-z0-9-]+$/), group: text, title: text, body: text, tip: text }))
+      .refine((topics) => new Set(topics.map((t) => t.id)).size === topics.length, 'id topik ganda')
+      .optional(),
   });
 export type CategoryContent = z.output<typeof categoryContent>;
 
